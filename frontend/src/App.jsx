@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import Settings from './Settings';
 
 const API_BASE = '/api/leads';
 
@@ -7,11 +8,13 @@ const LEAD_TYPES = ['Residential', 'Commercial', 'Industrial'];
 const STATUSES = ['New', 'Contacted', 'FollowUpPending', 'MeetingScheduled', 'ProposalSent', 'Negotiation', 'Converted', 'ClosedWon', 'ClosedLost', 'NotInterested'];
 
 function App() {
+  const [currentView, setCurrentView] = useState('leads');
   const [leads, setLeads] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingLead, setEditingLead] = useState(null);
+  const [emailConfigured, setEmailConfigured] = useState(false);
   const [formData, setFormData] = useState({
     leadName: '',
     companyName: '',
@@ -28,7 +31,17 @@ function App() {
 
   useEffect(() => {
     fetchLeads();
+    fetchEmailStatus();
   }, [search, statusFilter]);
+
+  const fetchEmailStatus = async () => {
+    try {
+      const response = await axios.get('/api/email-settings');
+      setEmailConfigured(response.data.configured);
+    } catch (error) {
+      console.error('Error fetching email status:', error);
+    }
+  };
 
   const fetchLeads = async () => {
     try {
@@ -162,10 +175,24 @@ function App() {
     });
   };
 
+  if (currentView === 'settings') {
+    return <Settings onBack={() => setCurrentView('leads')} />;
+  }
+
   return (
     <div className="container">
       <div className="header">
-        <h1>Lead Tracker</h1>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h1>Lead Tracker</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span style={{ fontSize: '14px', color: emailConfigured ? '#28a745' : '#dc3545', fontWeight: '600' }}>
+              {emailConfigured ? 'Email Configured ✅' : 'Email Not Configured ❌'}
+            </span>
+            <button className="btn-secondary" onClick={() => setCurrentView('settings')}>
+              Settings
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="controls">

@@ -36,13 +36,12 @@ cp .env.example .env
 ```
 
 Edit `.env` file with your credentials:
-
 ```env
 DATABASE_URL="postgresql://username:password@localhost:5432/lead_tracker?schema=public"
+REDIS_URL="redis://localhost:6379"
 REDIS_HOST="localhost"
 REDIS_PORT="6379"
-GMAIL_EMAIL="your-email@gmail.com"
-GMAIL_APP_PASSWORD="your-app-password"
+ENCRYPTION_KEY="your-encryption-key-change-in-production"
 PORT=5000
 ```
 
@@ -77,15 +76,24 @@ Make sure Redis is running:
 redis-server
 ```
 
-## Gmail App Password
+### 5. Email Configuration
 
-To use Gmail SMTP, you need to generate an app password:
+Email settings are now configured through the application UI instead of environment variables:
 
+1. Open the application at `http://localhost:3000`
+2. Click the **Settings** button in the header
+3. Enter your Gmail address and Gmail App Password
+4. Click **Test Email** to verify configuration
+5. Click **Save Settings** to save
+
+**To generate a Gmail App Password:**
 1. Go to Google Account settings
 2. Enable 2-factor authentication
 3. Go to Security > App passwords
 4. Generate a new app password for "Mail"
-5. Use this password in `GMAIL_APP_PASSWORD` environment variable
+5. Use this password in the Settings page
+
+**Important:** The Gmail App Password is encrypted before storing in the database for security.
 
 ## Excel Import Format
 

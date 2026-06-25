@@ -7,6 +7,7 @@ const xlsx = require('xlsx');
 const { Queue, Worker } = require('bullmq');
 const IORedis = require('ioredis');
 const nodemailer = require('nodemailer');
+const { encrypt, decrypt } = require('./utils/crypto');
 
 const app = express();
 const prisma = new PrismaClient();
@@ -23,13 +24,27 @@ const redis = new IORedis(process.env.REDIS_URL || {
 
 const reminderQueue = new Queue('reminder-queue', { connection: redis });
 
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.GMAIL_EMAIL,
-    pass: process.env.GMAIL_APP_PASSWORD,
-  },
-});
+async function getEmailTransporter() {
+  try {
+    const emailSettings = await prisma.emailSettings.findFirst();
+    if (!emailSettings) {
+      return null;
+    }
+
+    const decryptedPassword = decrypt(emailSettings.encryptedAppPassword);
+
+    return nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: emailSettings.gmailEmail,
+        pass: decryptedPassword,
+      },
+    });
+  } catch (error) {
+    console.error('Error creating email transporter:', error);
+    return null;
+  }
+}
 
 const STOP_REMINDER_STATUSES = ['Converted', 'ClosedWon', 'ClosedLost', 'NotInterested'];
 
@@ -112,8 +127,19 @@ const reminderWorker = new Worker(
       return;
     }
 
+    const transporter = await getEmailTransporter();
+    if (!transporter) {
+      console.error('Email settings not configured. Skipping reminder email.');
+      await prisma.reminder.update({
+        where: { id: reminderId },
+        data: { status: 'Failed' },
+      });
+      return;
+    }
+
+    const emailSettings = await prisma.emailSettings.findFirst();
     const mailOptions = {
-      from: process.env.GMAIL_EMAIL,
+      from: emailSettings.gmailEmail,
       to: salespersonEmail,
       subject: 'Lead Follow-Up Reminder',
       text: `Hello,
@@ -414,6 +440,104 @@ app.get('/api/leads/export', async (req, res) => {
   } catch (error) {
     console.error('Error exporting leads:', error);
     res.status(500).json({ error: 'Failed to export leads' });
+  }
+});
+
+app.get('/api/email-settings', async (req, res) => {
+  try {
+    const emailSettings = await prisma.emailSettings.findFirst();
+    if (!emailSettings) {
+      return res.json({ configured: false });
+    }
+
+    res.json({
+      configured: true,
+      gmailEmail: emailSettings.gmailEmail,
+    });
+  } catch (error) {
+    console.error('Error fetching email settings:', error);
+    res.status(500).json({ error: 'Failed to fetch email settings' });
+  }
+});
+
+app.post('/api/email-settings', async (req, res) => {
+  try {
+    const { gmailEmail, appPassword } = req.body;
+
+    if (!gmailEmail || !appPassword) {
+      return res.status(400).json({ error: 'Gmail email and app password are required' });
+    }
+
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@gmail\.com$/;
+    if (!emailRegex.test(gmailEmail)) {
+      return res.status(400).json({ error: 'Invalid Gmail address' });
+    }
+
+    const encryptedPassword = encrypt(appPassword);
+
+    const existingSettings = await prisma.emailSettings.findFirst();
+    let emailSettings;
+
+    if (existingSettings) {
+      emailSettings = await prisma.emailSettings.update({
+        where: { id: existingSettings.id },
+        data: {
+          gmailEmail,
+          encryptedAppPassword: encryptedPassword,
+        },
+      });
+    } else {
+      emailSettings = await prisma.emailSettings.create({
+        data: {
+          gmailEmail,
+          encryptedAppPassword: encryptedPassword,
+        },
+      });
+    }
+
+    res.json({
+      configured: true,
+      gmailEmail: emailSettings.gmailEmail,
+    });
+  } catch (error) {
+    console.error('Error saving email settings:', error);
+    res.status(500).json({ error: 'Failed to save email settings' });
+  }
+});
+
+app.post('/api/email-settings/test', async (req, res) => {
+  try {
+    const { gmailEmail, appPassword } = req.body;
+
+    if (!gmailEmail || !appPassword) {
+      return res.status(400).json({ error: 'Gmail email and app password are required' });
+    }
+
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: gmailEmail,
+        pass: appPassword,
+      },
+    });
+
+    const mailOptions = {
+      from: gmailEmail,
+      to: gmailEmail,
+      subject: 'Lead Tracker - Test Email',
+      text: `This is a test email from Lead Tracker.
+
+If you received this email, your email configuration is working correctly.
+
+Thank you.`,
+    };
+
+    await transporter.sendMail(mailOptions);
+
+    res.json({ success: true, message: 'Test email sent successfully' });
+  } catch (error) {
+    console.error('Error sending test email:', error);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 

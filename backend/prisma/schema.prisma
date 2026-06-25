@@ -35,3 +35,11 @@ model Reminder {
   status         String
   queueJobId     String?
 }
+
+model EmailSettings {
+  id                    Int      @id @default(autoincrement())
+  gmailEmail            String   @unique
+  encryptedAppPassword  String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
