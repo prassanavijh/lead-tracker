@@ -1,0 +1,37 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Lead {
+  id                Int       @id @default(autoincrement())
+  leadName          String
+  companyName       String?
+  contactPerson     String?
+  contactNumber     String?
+  address           String?
+  pincode           String?
+  leadType          String
+  salespersonName   String
+  salespersonEmail  String
+  status            String
+  remarks           String?
+  createdDate       DateTime  @default(now())
+  updatedDate       DateTime  @updatedAt
+  reminders         Reminder[]
+}
+
+model Reminder {
+  id             Int      @id @default(autoincrement())
+  leadId         Int
+  lead           Lead     @relation(fields: [leadId], references: [id])
+  reminderNumber Int
+  scheduledTime  DateTime
+  sentTime       DateTime?
+  status         String
+  queueJobId     String?
+}
